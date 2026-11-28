@@ -527,14 +527,31 @@
     else startTrial();
   }
 
+  /* Two-tap confirmation (window.confirm is unavailable in some embeds). */
+  function armConfirm(btn, prompt, action) {
+    if (btn.dataset.armed) {
+      clearTimeout(Number(btn.dataset.armed));
+      delete btn.dataset.armed;
+      btn.textContent = btn.dataset.label;
+      action();
+      return;
+    }
+    btn.dataset.label = btn.textContent;
+    btn.textContent = prompt;
+    btn.dataset.armed = String(setTimeout(() => {
+      delete btn.dataset.armed;
+      btn.textContent = btn.dataset.label;
+    }, 3000));
+  }
+
   function quit() {
-    if (S.results.length && confirm('End the session now and see results for completed trials?')) {
-      finish();
-    } else if (!S.results.length) {
+    const btn = $('#btn-quit');
+    armConfirm(btn, S.results.length ? 'Tap again to end' : 'Tap again to quit', () => {
+      if (S.results.length) { finish(); return; }
       S.running = false;
       S.phase = 'idle';
       show('screen-setup');
-    }
+    });
   }
 
   $('#btn-submit').addEventListener('click', submit);
@@ -571,6 +588,7 @@
 
   function finish() {
     S.running = false;
+    $('#csv-box').hidden = true;
     S.phase = 'idle';
     const sum = summarise(S.results);
 
@@ -622,12 +640,33 @@
     show('screen-results');
   }
 
-  function downloadCsv() {
+  function buildCsv() {
     const cols = ['trial', 'totalDots', 'targets', 'speed', 'trackTime', 'collisions',
       'hits', 'falseAlarms', 'perfect', 'rtMs', 'timestamp'];
     const lines = [cols.join(',')].concat(S.results.map((r) =>
       cols.map((c) => (c === 'speed' ? r[c].toFixed(4) : r[c])).join(',')));
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    return lines.join('\n');
+  }
+
+  async function copyCsv() {
+    const btn = $('#btn-copy-csv');
+    const text = buildCsv();
+    const box = $('#csv-box');
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy CSV'; }, 2000);
+    } catch {
+      // clipboard refused: show the data so it can be selected by hand
+      box.value = text;
+      box.hidden = false;
+      box.focus();
+      box.select();
+    }
+  }
+
+  function downloadCsv() {
+    const blob = new Blob([buildCsv()], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `mot-session-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
@@ -640,6 +679,7 @@
   $('#btn-again').addEventListener('click', startSession);
   $('#btn-settings').addEventListener('click', () => show('screen-setup'));
   $('#btn-csv').addEventListener('click', downloadCsv);
+  $('#btn-copy-csv').addEventListener('click', copyCsv);
 
   // ---------------------------------------------------------------- history dialog
   const dialog = $('#history-dialog');
@@ -660,6 +700,9 @@
   $('#btn-history').addEventListener('click', () => { renderHistory(); dialog.showModal(); });
   $('#btn-close-history').addEventListener('click', () => dialog.close());
   $('#btn-clear-history').addEventListener('click', () => {
-    if (confirm('Delete all saved sessions?')) { saveHistory([]); renderHistory(); }
+    armConfirm($('#btn-clear-history'), 'Tap again to delete all', () => {
+      saveHistory([]);
+      renderHistory();
+    });
   });
 })();
