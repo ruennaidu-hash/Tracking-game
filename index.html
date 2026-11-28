@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Multiple Object Tracking</title>
+  <meta name="description" content="A Multiple Object Tracking (MOT) experiment for measuring visual attention and spatial working memory." />
+  <meta name="theme-color" content="#0f1115" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Multiple Object Tracking</h1>
+    <button id="btn-history" class="link-btn" type="button">History</button>
+  </header>
+
+  <!-- ============ SETUP SCREEN ============ -->
+  <main id="screen-setup" class="screen active">
+    <section class="intro card">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>Setup.</strong> A set of identical dots appears.</li>
+        <li><strong>Targets.</strong> A few dots flash in a different colour. Those are your targets.</li>
+        <li><strong>Tracking.</strong> All dots turn the same colour and move around, bouncing off each other and crossing paths. Keep your eyes on the targets.</li>
+        <li><strong>Recall.</strong> The dots freeze. Tap the dots you think were the targets, then press <em>Submit</em>.</li>
+      </ol>
+      <p class="note">Based on the Multiple Object Tracking paradigm (Pylyshyn &amp; Storm, 1988) used by Green &amp; Bavelier (2006) to study attention in action-video-game players.</p>
+    </section>
+
+    <form id="settings" class="card settings" autocomplete="off">
+      <h2>Experiment settings</h2>
+
+      <div class="presets" role="group" aria-label="Presets">
+        <button type="button" data-preset="easy">Easy</button>
+        <button type="button" data-preset="classic">Classic</button>
+        <button type="button" data-preset="hard">Hard</button>
+        <button type="button" data-preset="threshold">Speed threshold</button>
+      </div>
+
+      <label class="field">
+        <span>Total dots <output data-for="totalDots"></output></span>
+        <input type="range" name="totalDots" min="4" max="20" step="1" />
+      </label>
+      <label class="field">
+        <span>Targets to track <output data-for="targets"></output></span>
+        <input type="range" name="targets" min="1" max="8" step="1" />
+      </label>
+      <label class="field">
+        <span>Speed <output data-for="speed"></output></span>
+        <input type="range" name="speed" min="0.05" max="0.8" step="0.01" />
+      </label>
+      <label class="field">
+        <span>Tracking duration <output data-for="trackTime"></output></span>
+        <input type="range" name="trackTime" min="2" max="20" step="1" />
+      </label>
+      <label class="field">
+        <span>Target cue duration <output data-for="cueTime"></output></span>
+        <input type="range" name="cueTime" min="0.5" max="5" step="0.5" />
+      </label>
+      <label class="field">
+        <span>Trials per session <output data-for="trials"></output></span>
+        <input type="range" name="trials" min="1" max="40" step="1" />
+      </label>
+
+      <label class="toggle">
+        <input type="checkbox" name="collisions" />
+        <span>Dots bounce off each other <small>(off: dots pass through each other)</small></span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" name="adaptive" />
+        <span>Adaptive speed staircase <small>(speeds up after 2 perfect trials in a row, slows down after any error; estimates your speed threshold)</small></span>
+      </label>
+
+      <button id="btn-start" class="primary big" type="submit">Start session</button>
+      <p class="hint">Keyboard: <kbd>Space</kbd> next trial · <kbd>Enter</kbd> submit · <kbd>Esc</kbd> quit</p>
+    </form>
+  </main>
+
+  <!-- ============ GAME SCREEN ============ -->
+  <main id="screen-game" class="screen">
+    <div class="hud">
+      <div class="hud-left">
+        <span id="hud-trial">Trial 1 / 10</span>
+        <span id="hud-speed" class="muted"></span>
+      </div>
+      <div id="hud-phase" class="hud-phase">Get ready</div>
+      <div class="hud-right">
+        <span id="hud-score">Score: –</span>
+      </div>
+    </div>
+    <div class="progress"><div id="progress-bar"></div></div>
+
+    <div class="arena-wrap" id="arena-wrap">
+      <canvas id="arena" aria-label="Tracking arena" role="img"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="btn-quit" type="button" class="ghost">Quit</button>
+      <div id="selection-count" class="selection-count"></div>
+      <button id="btn-submit" type="button" class="primary" disabled>Submit</button>
+      <button id="btn-next" type="button" class="primary hidden">Next trial</button>
+    </div>
+  </main>
+
+  <!-- ============ RESULTS SCREEN ============ -->
+  <main id="screen-results" class="screen">
+    <section class="card">
+      <h2>Session results</h2>
+      <div class="stats" id="stats"></div>
+      <p class="note" id="capacity-note"></p>
+      <div class="actions">
+        <button id="btn-again" type="button" class="primary">Run again</button>
+        <button id="btn-settings" type="button">Change settings</button>
+        <button id="btn-csv" type="button">Download CSV</button>
+      </div>
+    </section>
+    <section class="card">
+      <h3>Trial by trial</h3>
+      <div class="table-wrap">
+        <table id="trial-table">
+          <thead>
+            <tr><th>#</th><th>Dots</th><th>Targets</th><th>Speed</th><th>Hits</th><th>Accuracy</th><th>Response time</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ HISTORY DIALOG ============ -->
+  <dialog id="history-dialog">
+    <div class="dialog-head">
+      <h2>Past sessions</h2>
+      <button type="button" class="link-btn" id="btn-close-history" aria-label="Close">✕</button>
+    </div>
+    <p class="note">Saved in this browser only.</p>
+    <div class="table-wrap">
+      <table id="history-table">
+        <thead>
+          <tr><th>Date</th><th>Dots/Targets</th><th>Trials</th><th>Accuracy</th><th>Tracked (K)</th><th>Speed</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button type="button" id="btn-clear-history" class="danger">Clear history</button>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
